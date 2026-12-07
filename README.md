@@ -85,3 +85,12 @@ Data disimpan ke Firestore selepas pengguna log masuk. localStorage kekal sebaga
 - API Key tidak dimasukkan ke dokumen Firestore `users/{uid}/data/modules`; hanya model dan data kerja disegerakkan.
 - Butang Uji Sambungan menjalankan permintaan Gemini sebenar dan memaparkan kejayaan atau mesej ralat.
 - Oleh sebab API Key berada dalam browser dan request pengguna, gunakan hanya pada peranti peribadi dan jangan kongsi akaun/browser.
+
+
+## Refleksi PdP dan format eksport
+- Refleksi harian kini mempunyai medan bilangan murid mencapai objektif, jumlah murid dan bilangan murid belum mencapai objektif.
+- Ruangan tambahan: rumusan pencapaian, Kelebihan, Kekurangan, Cadangan Penambahbaikan, serta Ulasan Guru Pembimbing / Pensyarah Penyelia.
+- Editor RPH Akademik menggunakan struktur refleksi yang sama dan memasukkan semua medan ke dalam eksport.
+- Eksport Word menggunakan Arial 11 pt dan jarak baris 1.5.
+- Eksport PDF melalui dialog cetakan pelayar dengan tetapan A4, Arial 11 pt dan jarak baris 1.5. Pilih 'Save as PDF'.
+- Cetakan RPH Kokurikulum juga menggunakan Arial 11 pt dan jarak baris 1.5.
