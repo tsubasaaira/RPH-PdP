@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RPH Smart — Personal Laptop Edition</title>
+  <link rel="stylesheet" href="/local-modules.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.9.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs" type="module"></script>
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">✦</div><div><b>RPH SMART</b><small>PERSONAL PRACTICUM PLANNER</small></div></div>
+    <div class="profile"><div class="avatar">G</div><div><b>Ruang Kerja Guru</b><small>Data disimpan dalam laptop ini</small></div></div>
+    <nav id="nav">
+      <button class="nav active" data-page="dashboard">⌂ <span>Dashboard</span></button>
+      <button class="nav" data-page="generator">✎ <span>RPH Generator</span></button>
+      <button class="nav" data-page="templates">▤ <span>Template & Dokumen</span></button>
+      <button class="nav" data-page="saved">▣ <span>RPH Tersimpan</span></button>
+      <button class="nav" data-page="pbd">☷ <span>PBD Murid</span></button>
+      <button class="nav" data-page="calendar">▦ <span>Kalendar Praktikum</span></button>
+      <button class="nav" data-page="journal">✧ <span>Refleksi & Jurnal</span></button>
+      <button class="nav" data-page="settings">⚙ <span>Tetapan & Backup</span></button>
+    </nav>
+    <div class="sidebar-foot">Versi laptop • Bukan untuk komputer awam</div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">RUANG KERJA PRAKTIKUM</span><h1 id="pageTitle">Dashboard</h1></div><div class="top-actions"><span class="local-pill">● Disimpan setempat</span><button class="btn ghost" id="backupQuick">Backup</button></div></header>
+    <section id="content"></section>
+    <footer>RPH Smart • Simpanan setempat dalam browser • Buat backup secara berkala</footer>
+  </main>
+</div>
+<div id="toast" class="toast"></div>
+<script src="/local-modules.js"></script>
+</body>
+</html>
