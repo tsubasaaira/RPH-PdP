@@ -40,3 +40,7 @@ RPH Akademik, Template & Dokumen, dan PBD membuka modul daripada versi laptop HT
 Gemini dipanggil melalui `/api/ai` Cloudflare Pages Function. Tetapkan `GEMINI_API_KEY` sebagai Cloudflare Pages Secret. Jangan simpan API key dalam frontend.
 
 Kalendar utama Cloudflare kekal seperti asal: pilih tarikh → kategori → catatan, termasuk backdate dan susunan mengikut tarikh aktiviti. Data kalendar disimpan dalam localStorage browser. Modul RPH/PBD versi laptop juga menggunakan localStorage browser pada domain yang sama.
+
+
+## Build fix (Cloudflare Pages)
+The TypeScript build setup includes React type packages and a Pages Functions context declaration in `functions/global.d.ts`. This resolves the reported missing `PagesFunction`, React JSX, and CSS module type errors. Cloudflare Pages still builds the Vite app with `npm run build` and publishes `dist`.
