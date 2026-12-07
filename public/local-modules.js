@@ -1,4 +1,5 @@
 const DBKEY="rphsmart_laptop_v1";
+const GEMINI_KEY_STORAGE="rphsmart_gemini_key_v1";
 let state=loadState();
 let cloudUser=null, cloudReady=false;
 let currentPage="dashboard", generated=null, selectedTemplateId="";
@@ -12,8 +13,28 @@ const firebaseConfig = {
   appId: "1:687990825799:web:56b2247fb00276f988a262"
 };
 function blank(){return {templates:[],docs:[],rph:[],cocoRph:[],pbd:{classes:[]},events:[],journals:[],settings:{apiKey:"",model:"gemini-2.0-flash"}}}
-function loadState(){try{return {...blank(),...JSON.parse(localStorage.getItem(DBKEY)||"{}")}}catch{return blank()}}
-function save(){localStorage.setItem(DBKEY,JSON.stringify(state));toast("Disimpan dalam laptop.");}
+function loadState(){
+  try{
+    const saved={...blank(),...JSON.parse(localStorage.getItem(DBKEY)||"{}")};
+    saved.settings={...blank().settings,...(saved.settings||{}),apiKey:localStorage.getItem(GEMINI_KEY_STORAGE)||""};
+    return saved;
+  }catch{
+    const fresh=blank();fresh.settings.apiKey=localStorage.getItem(GEMINI_KEY_STORAGE)||"";return fresh;
+  }
+}
+function save(){
+  localStorage.setItem(DBKEY,JSON.stringify(state));
+  const key=state.settings?.apiKey||"";
+  if(key)localStorage.setItem(GEMINI_KEY_STORAGE,key);else localStorage.removeItem(GEMINI_KEY_STORAGE);
+  if(cloudUser&&cloudReady){
+    const safe=JSON.parse(JSON.stringify(state));
+    if(safe.settings)safe.settings.apiKey="";
+    window.firebase.firestore().collection("users").doc(cloudUser.uid).collection("data").doc("modules")
+      .set({workspace:safe,updatedAt:window.firebase.firestore.FieldValue.serverTimestamp()})
+      .then(()=>toast("Disimpan dalam Firebase."))
+      .catch(err=>{console.error(err);toast("Sync Firebase gagal. Salinan laptop masih disimpan.")});
+  }else toast("Disimpan dalam laptop.");
+}
 function toast(t){let x=$("#toast");x.textContent=t;x.classList.add("show");setTimeout(()=>x.classList.remove("show"),2500)}
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function id(){return crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random())}
@@ -38,7 +59,14 @@ async function addDoc(){try{let f=$("#docFile").files[0];if(!f)throw Error("Pili
 function deleteDoc(did){state.docs=state.docs.filter(d=>d.id!==did);save();templates()}
 function generator(){let ts=state.templates;let chosen=selectedTemplateId||ts[0]?.id||"";$("#content").innerHTML=`<div class="card"><div class="section-head"><h2>① Pilih format RPH</h2><button class="btn secondary" onclick="page('templates')">+ Upload template</button></div><div class="field"><label>Template untuk RPH ini</label><select id="genTemplate">${ts.map(t=>`<option value="${t.id}" ${t.id===chosen?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div>${!ts.length?'<p class="hint">Belum ada template. Awak boleh jana draf sementara, tetapi untuk ikut format sendiri, upload template dahulu.</p>':''}</div><div class="card"><h2>② Maklumat pengajaran</h2><div class="form-grid"><div class="field"><label>Tarikh</label><input id="gDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Mata pelajaran</label><select id="gSubject"><option>Bahasa Melayu</option><option>Pendidikan Seni Visual</option></select></div><div class="field"><label>Tahun / Kelas</label><select id="gYear">${[1,2,3,4,5,6].map(n=>`<option>Tahun ${n}</option>`).join("")}</select></div><div class="field"><label>Masa / Tempoh</label><input id="gDuration" placeholder="Contoh: 60 minit"></div><div class="field full"><label>Tajuk / Tema</label><input id="gTitle" placeholder="Tajuk pengajaran"></div><div class="field"><label>Standard Kandungan (SK)</label><textarea id="gSK" placeholder="Masukkan kod dan pernyataan SK"></textarea></div><div class="field"><label>Standard Pembelajaran (SP)</label><textarea id="gSP" placeholder="Masukkan kod dan pernyataan SP"></textarea></div><div class="field full"><label>Objektif pembelajaran (jika sudah ditetapkan)</label><textarea id="gObjectives" placeholder="Nyatakan objektif atau biarkan AI cadangkan"></textarea></div><div class="field full"><label>Aktiviti PdP yang awak mahu jalankan</label><textarea id="gActivities" placeholder="Ceritakan set induksi, aktiviti langkah demi langkah, aktiviti murid dan penutup. AI akan mengembangkan dan menyusun aktiviti ini." style="min-height:130px"></textarea></div><div class="field full"><label>Catatan / komponen khusus (pilihan)</label><textarea id="gNotes" placeholder="Contoh: mahu guna kad gambar, gallery walk, pembelajaran koperatif. AI boleh cadangkan BBM, KP, KB, teknik, nilai, PAK21, PBD dan KBAT berdasarkan aktiviti."></textarea></div></div><div class="card" style="background:#f7fbfc;border:1px solid #dceaf0;margin-top:16px"><h3>✦ AI Idea Assistant — Bantu saya cari idea aktiviti</h3><p class="muted small">Isi bahagian yang awak belum ada idea. AI akan gunakan tajuk, objektif, aktiviti sedia ada dan tahap murid untuk mencadangkan aktiviti yang saling berkaitan.</p><div class="field"><label>Bahagian yang perlukan idea</label><input id="missingSteps" value="Langkah 2, Penutup" placeholder="Contoh: Langkah 2, Langkah 4, Penutup"></div><div class="field" style="margin-top:10px"><label>Keperluan atau kekangan (pilihan)</label><input id="ideaConstraints" placeholder="Contoh: aktiviti tanpa internet, bahan mudah didapati, 10 minit"></div><div class="actions"><button class="btn secondary" id="ideaBtn" onclick="suggestActivities()">✦ Cadangkan idea untuk bahagian kosong</button><button class="btn" id="fullPlanBtn" onclick="generateFullActivities()">✦ Jana semua aktiviti berdasarkan SK, SP & objektif</button></div><div id="ideaResults"></div></div><div class="actions"><button class="btn" id="generateBtn" onclick="generateRPH()">✦ Generate RPH dengan Gemini</button><button class="btn secondary" onclick="manualDraft()">Bina draf manual</button></div></div><div id="generatedArea"></div>`}
 function stripJson(s){return s.replace(/^```(?:json)?/i,"").replace(/```$/,"").trim()}
-async function gemini(prompt){let res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,responseMimeType:"application/json"})});let data=await res.json();if(!res.ok)throw Error(data.error||`Gemini API error ${res.status}`);return data.text||data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||""}
+async function gemini(prompt){
+  const apiKey=state.settings?.apiKey||localStorage.getItem(GEMINI_KEY_STORAGE)||"";
+  const model=state.settings?.model||"gemini-2.0-flash";
+  const res=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt,responseMimeType:"application/json",apiKey,model})});
+  const data=await res.json().catch(()=>({error:"Respons server tidak sah."}));
+  if(!res.ok)throw Error(data.error||`Gemini API error ${res.status}`);
+  return data.text||data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"";
+}
 async function suggestActivities(){
   const btn=$("#ideaBtn");const target=$("#ideaResults");
   const missing=$("#missingSteps").value.trim();
@@ -154,9 +182,28 @@ function delEvent(eid){state.events=state.events.filter(e=>e.id!==eid);save();ca
 function journal(){ $("#content").innerHTML=`<div class="card"><h2>Refleksi harian / Jurnal mingguan</h2><div class="form-grid"><div class="field"><label>Jenis catatan</label><select id="jType"><option>Refleksi harian</option><option>Jurnal mingguan</option><option>Tindakan susulan</option></select></div><div class="field"><label>Tarikh</label><input id="jDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field full"><label>Tajuk</label><input id="jTitle"></div><div class="field full"><label>Catatan</label><textarea id="jText"></textarea></div></div><button class="btn" onclick="addJournal()">Simpan catatan</button></div><div class="card"><h2>Catatan tersimpan</h2>${state.journals.map(j=>`<div class="list-item"><div><b>${esc(j.title||j.type)}</b><small>${esc(j.type)} • ${esc(j.date)}</small><p>${esc(j.text)}</p></div><button class="btn danger" onclick="delJournal('${j.id}')">Padam</button></div>`).join("")||'<div class="empty">Belum ada catatan.</div>'}</div>`}
 function addJournal(){state.journals.push({id:id(),type:$("#jType").value,date:$("#jDate").value,title:$("#jTitle").value,text:$("#jText").value});save();journal()}
 function delJournal(jid){state.journals=state.journals.filter(j=>j.id!==jid);save();journal()}
-function settings(){ $("#content").innerHTML=`<div class="two"><div class="card"><h2>Tetapan Gemini AI</h2><p class="muted">Masukkan API key untuk menggunakan fungsi AI. Key ini disimpan dalam browser setempat.</p><div class="field"><label>Gemini API Key</label><input id="apiKey" type="password" value="${esc(state.settings.apiKey)}" placeholder="Masukkan API key"></div><div class="field" style="margin-top:12px"><label>Model Gemini</label><input id="model" value="${esc(state.settings.model)}" placeholder="Contoh: gemini-2.0-flash"></div><div class="actions"><button class="btn" onclick="saveSettings()">Simpan tetapan</button><button class="btn secondary" onclick="testAI()">Uji sambungan</button></div><p class="hint">Penting: API key dalam browser boleh dilihat oleh sesiapa yang mempunyai akses kepada laptop/browser ini. Gunakan hanya pada laptop peribadi. AI memerlukan internet dan kuota API.</p></div><div class="card"><h2>Backup & pemulihan</h2><p class="muted">Eksport semua data untuk simpanan luar. Import semula jika berpindah browser atau laptop.</p><div class="actions"><button class="btn" onclick="backup()">Download backup JSON</button><label class="btn secondary">Import backup<input type="file" accept=".json" hidden onchange="restoreBackup(this.files[0])"></label></div><p class="hint">Fail asal template/dokumen yang dimuat naik pada versi ini disimpan sebagai teks ekstrak untuk analisis. Backup JSON menyimpan teks, bukan fail binari asal.</p></div></div>`}
-function saveSettings(){state.settings.model=$("#model").value.trim()||"gemini-2.0-flash";save()}
-async function testAI(){saveSettings();try{let x=await gemini('Balas JSON sahaja: {"status":"ok","message":"Sambungan berjaya"}');toast("Gemini berjaya disambungkan.")}catch(e){toast(e.message)}}
+function settings(){ $("#content").innerHTML=`<div class="two"><div class="card"><h2>Tetapan Gemini AI</h2><p class="muted">Masukkan API key untuk menggunakan fungsi AI. Key disimpan pada browser laptop ini sahaja dan tidak dihantar ke Firestore.</p><div class="field"><label>Gemini API Key</label><input id="apiKey" type="password" value="${esc(localStorage.getItem(GEMINI_KEY_STORAGE)||state.settings.apiKey||"")}" placeholder="Masukkan Gemini API key" autocomplete="off"></div><div class="field" style="margin-top:12px"><label>Model Gemini</label><input id="model" value="${esc(state.settings.model)}" placeholder="Contoh: gemini-2.0-flash"></div><div class="actions"><button class="btn" onclick="saveSettings()">Simpan tetapan</button><button class="btn secondary" onclick="testAI()">Uji sambungan</button></div><p class="hint">Penting: API key dalam browser boleh dilihat oleh sesiapa yang mempunyai akses kepada laptop/browser ini. Gunakan hanya pada laptop peribadi. AI memerlukan internet dan kuota API.</p></div><div class="card"><h2>Backup & pemulihan</h2><p class="muted">Eksport semua data untuk simpanan luar. Import semula jika berpindah browser atau laptop.</p><div class="actions"><button class="btn" onclick="backup()">Download backup JSON</button><label class="btn secondary">Import backup<input type="file" accept=".json" hidden onchange="restoreBackup(this.files[0])"></label></div><p class="hint">Fail asal template/dokumen yang dimuat naik pada versi ini disimpan sebagai teks ekstrak untuk analisis. Backup JSON menyimpan teks, bukan fail binari asal.</p></div></div>`}
+function saveSettings(){
+  state.settings={...state.settings,apiKey:$("#apiKey").value.trim(),model:$("#model").value.trim()||"gemini-2.0-flash"};
+  localStorage.setItem(GEMINI_KEY_STORAGE,state.settings.apiKey);
+  save();
+  toast("Tetapan Gemini berjaya disimpan dalam browser laptop ini.");
+}
+async function testAI(){
+  const key=$("#apiKey").value.trim();
+  if(!key){toast("Sila masukkan Gemini API Key dahulu.");$("#apiKey").focus();return}
+  state.settings={...state.settings,apiKey:key,model:$("#model").value.trim()||"gemini-2.0-flash"};
+  localStorage.setItem(GEMINI_KEY_STORAGE,key);
+  localStorage.setItem(DBKEY,JSON.stringify(state));
+  const btn=document.querySelector('button[onclick="testAI()"]');
+  if(btn){btn.disabled=true;btn.textContent="Sedang menguji…"}
+  try{
+    const result=await gemini('Balas dengan JSON sahaja: {"status":"ok","message":"Sambungan Gemini berjaya"}');
+    if(!result)throw new Error("Gemini tidak memulangkan jawapan.");
+    toast("Berjaya! Gemini AI berjaya disambungkan.");
+  }catch(e){toast("Sambungan gagal: "+(e.message||"Semak API Key, model dan internet."))}
+  finally{if(btn){btn.disabled=false;btn.textContent="Uji sambungan"}}
+}
 function backup(){downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),"rph-smart-backup.json")}
 async function restoreBackup(file){if(!file)return;try{let obj=JSON.parse(await file.text());Object.assign(state,blank(),obj);save();render();toast("Backup dipulihkan.")}catch(e){toast("Fail backup tidak sah.")}}
 async function init(){
@@ -171,7 +218,7 @@ async function init(){
       try{
         const ref=fb.firestore().collection("users").doc(user.uid).collection("data").doc("modules");
         const snap=await ref.get();
-        if(snap.exists&&snap.data()?.workspace){state={...blank(),...snap.data().workspace,pbd:{...blank().pbd,...(snap.data().workspace.pbd||{})},settings:{...blank().settings,...(snap.data().workspace.settings||{})}};}
+        if(snap.exists&&snap.data()?.workspace){state={...blank(),...snap.data().workspace,pbd:{...blank().pbd,...(snap.data().workspace.pbd||{})},settings:{...blank().settings,...(snap.data().workspace.settings||{}),apiKey:localStorage.getItem(GEMINI_KEY_STORAGE)||""}};}
         else {await ref.set({workspace:state,updatedAt:fb.firestore.FieldValue.serverTimestamp()});}
         localStorage.setItem(DBKEY,JSON.stringify(state));
       }catch(err){console.error(err);toast("Firebase tidak dapat sync. Menggunakan data setempat.");}

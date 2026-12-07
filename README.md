@@ -76,3 +76,12 @@ V2 menggunakan Firebase Authentication (email/password) dan Cloud Firestore untu
 Firebase API configuration dalam frontend ialah konfigurasi web Firebase (bukan Gemini secret). Kekalkan `GEMINI_API_KEY` sebagai Cloudflare Pages Secret untuk panggilan AI. Jangan masukkan Gemini API key ke dalam source code.
 
 Data disimpan ke Firestore selepas pengguna log masuk. localStorage kekal sebagai cache setempat dan fallback sementara jika sambungan terputus. Data yang disimpan pada akaun Firebase boleh diakses semula pada peranti lain dengan log masuk menggunakan e-mel dan kata laluan yang sama.
+
+
+## Gemini AI settings fix
+- Tetapan Gemini menyimpan API Key dan model ke browser laptop melalui localStorage.
+- API Key dihantar melalui HTTPS kepada Cloudflare Pages Function `/api/ai` semasa permintaan AI.
+- Pages Function menggunakan API Key daripada browser; `GEMINI_API_KEY` Cloudflare Secret kekal sebagai pilihan fallback.
+- API Key tidak dimasukkan ke dokumen Firestore `users/{uid}/data/modules`; hanya model dan data kerja disegerakkan.
+- Butang Uji Sambungan menjalankan permintaan Gemini sebenar dan memaparkan kejayaan atau mesej ralat.
+- Oleh sebab API Key berada dalam browser dan request pengguna, gunakan hanya pada peranti peribadi dan jangan kongsi akaun/browser.
