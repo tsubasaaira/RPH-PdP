@@ -1,1 +1,4 @@
-export const onRequestGet: PagesFunction = async () => new Response(JSON.stringify({ok:true,service:'RPH Smart API',version:'1.0.0'}),{headers:{'content-type':'application/json; charset=utf-8'}});
+interface HealthEnv {}
+interface PagesContext<Env> { request: Request; env: Env }
+export const onRequestGet = async (_context: PagesContext<HealthEnv>): Promise<Response> =>
+  Response.json({ ok: true, service: 'RPH Smart API', version: '1.0.0' });

@@ -1,5 +1,5 @@
 interface Env { GEMINI_API_KEY: string; GEMINI_MODEL?: string }
-export const onRequestPost: PagesFunction<Env> = async ({request,env}) => {
+interface PagesContext<E> { request: Request; env: E }\nexport const onRequestPost = async ({request,env}: PagesContext<Env>): Promise<Response> => {
   if (!env.GEMINI_API_KEY) return Response.json({error:'GEMINI_API_KEY belum ditetapkan dalam Cloudflare Pages Secrets.'},{status:503});
   try {
     const body = await request.json() as {prompt?:string;responseMimeType?:string};

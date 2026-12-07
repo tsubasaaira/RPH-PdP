@@ -17,8 +17,8 @@
     "lucide-react": "latest"
   },
   "devDependencies": {
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "@cloudflare/workers-types": "latest"
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@cloudflare/workers-types": "^4.20261208.1"
   }
 }
