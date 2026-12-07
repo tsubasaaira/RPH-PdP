@@ -9,7 +9,28 @@ function toast(t){let x=$("#toast");x.textContent=t;x.classList.add("show");setT
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function id(){return crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random())}
 function page(p){currentPage=p;document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("active",b.dataset.page===p));render()}
-$("#nav").addEventListener("click",e=>{let b=e.target.closest("[data-page]");if(b)page(b.dataset.page)});
+
+$("#nav").addEventListener("click", e => {
+  const b = e.target.closest("[data-page]");
+  if (!b) return;
+
+  const target = b.dataset.page;
+
+  // Kembali ke Kalendar Praktikum Cloudflare
+  if (target === "calendar") {
+    window.location.href = "/";
+    return;
+  }
+
+  // Dashboard utama Cloudflare
+  if (target === "dashboard") {
+    window.location.href = "/";
+    return;
+  }
+
+  page(target);
+});
+
 $("#backupQuick").onclick=backup;
 function render(){let titles={dashboard:"Dashboard",generator:"RPH Generator",templates:"Template & Dokumen",saved:"RPH Tersimpan",pbd:"PBD Rekod Perkembangan Murid",calendar:"Kalendar Praktikum",journal:"Refleksi & Jurnal",settings:"Tetapan & Backup"};$("#pageTitle").textContent=titles[currentPage];({dashboard:dashboard,generator:generator,templates:templates,saved:saved,pbd:pbd,calendar:calendar,journal:journal,settings:settings}[currentPage])()}
 function dashboard(){let c=state.pbd.classes.length;$("#content").innerHTML=`<div class="grid stats"><div class="card stat"><small>RPH tersimpan</small><strong>${state.rph.length}</strong></div><div class="card stat"><small>Template sendiri</small><strong>${state.templates.length}</strong></div><div class="card stat"><small>Dokumen rujukan</small><strong>${state.docs.length}</strong></div><div class="card stat"><small>Kelas PBD</small><strong>${c}</strong></div></div><div class="two"><div class="card"><h2>Mulakan RPH baharu</h2><p class="muted">Pilih template sendiri, masukkan maklumat PdP dan jana kandungan dengan Gemini AI.</p><button class="btn" onclick="page('generator')">Bina RPH sekarang</button></div><div class="card"><h2>Aliran kerja</h2><p>① Upload template → ② AI analisis format → ③ Masukkan maklumat PdP → ④ AI jana → ⑤ Edit dan eksport.</p><span class="tag">Data setempat</span><span class="tag">Template dinamik</span><span class="tag">Gemini AI</span></div></div><div class="card"><h2>RPH terkini</h2>${state.rph.slice(-5).reverse().map(r=>`<div class="list-item"><div><b>${esc(r.title)}</b><small>${esc(r.subject)} • ${esc(r.year)} • ${esc(r.date)}</small></div><button class="btn secondary" onclick="openRph('${r.id}')">Buka</button></div>`).join("")||'<div class="empty">Belum ada RPH disimpan.</div>'}</div>`}
