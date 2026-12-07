@@ -1,16 +1,71 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import{createRoot}from'react-dom/client';
-import{CalendarDays,BookOpen,ClipboardList,NotebookPen,Settings,LayoutDashboard,Plus,Search,Trash2,Pencil,Download,Menu,X,ChevronLeft,ChevronRight,FileText,Users,CalendarCheck}from'lucide-react';
+import{CalendarDays,BookOpen,ClipboardList,NotebookPen,Settings,LayoutDashboard,Plus,Search,Trash2,Pencil,Download,Menu,X,ChevronLeft,ChevronRight,FileText,Users,CalendarCheck,ExternalLink}from'lucide-react';
 import'./style.css';
 type Category='Aktiviti sekolah'|'Pengajaran'|'Kokurikulum'|'Mesyuarat'|'Pencerapan'|'Cuti'|'Lain-lain';
 type Entry={id:string;date:string;category:Category;note:string;time:string;createdAt:string};
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA7PS-Z4YP8TLqBOsgVGdaqtrSb-XzGKb4",
+  authDomain: "rph-smart-praktikum.firebaseapp.com",
+  projectId: "rph-smart-praktikum",
+  storageBucket: "rph-smart-praktikum.firebasestorage.app",
+  messagingSenderId: "687990825799",
+  appId: "1:687990825799:web:56b2247fb00276f988a262"
+};
+
 const KEY='rph-smart-cloudflare-v1-calendar';const cats:Category[]=['Aktiviti sekolah','Pengajaran','Kokurikulum','Mesyuarat','Pencerapan','Cuti','Lain-lain'];
 const colors:Record<Category,string>={'Aktiviti sekolah':'blue','Pengajaran':'green','Kokurikulum':'purple','Mesyuarat':'amber','Pencerapan':'teal','Cuti':'rose','Lain-lain':'slate'};
 function App(){
  const [entries,setEntries]=useState<Entry[]>(()=>{try{return JSON.parse(localStorage.getItem(KEY)||'[]')}catch{return []}});
+ const [authReady,setAuthReady]=useState(false),[user,setUser]=useState<any>(null);
+ const [authMode,setAuthMode]=useState<'login'|'register'>('login'),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[authError,setAuthError]=useState('');
+ const [cloudReady,setCloudReady]=useState(false),[syncLabel,setSyncLabel]=useState('Menyambung ke Firebase…');
  const [page,setPage]=useState('Kalendar Praktikum'),[month,setMonth]=useState(()=>new Date(new Date().getFullYear(),new Date().getMonth(),1));
  const [date,setDate]=useState(new Date().toISOString().slice(0,10)),[category,setCategory]=useState<Category>('Aktiviti sekolah'),[note,setNote]=useState(''),[time,setTime]=useState(''),[editing,setEditing]=useState<string|null>(null),[filter,setFilter]=useState('Semua'),[query,setQuery]=useState(''),[mobile,setMobile]=useState(false),[toast,setToast]=useState('');
- useEffect(()=>{localStorage.setItem(KEY,JSON.stringify(entries))},[entries]);
+ useEffect(()=>{
+   const fb=(window as any).firebase;
+   if(!fb){setAuthError('Firebase SDK tidak berjaya dimuatkan. Semak sambungan internet.');setAuthReady(true);return}
+   try{
+     if(!fb.apps.length) fb.initializeApp(firebaseConfig);
+     const auth=fb.auth();
+     const unsubscribe=auth.onAuthStateChanged(async (u:any)=>{
+       setUser(u||null);setAuthReady(true);
+       if(!u){setCloudReady(false);return}
+       try{
+         const ref=fb.firestore().collection('users').doc(u.uid).collection('data').doc('calendar');
+         const snap=await ref.get();
+         if(snap.exists){const cloud=snap.data()?.entries;if(Array.isArray(cloud))setEntries(cloud)}
+         else {const local=JSON.parse(localStorage.getItem(KEY)||'[]');await ref.set({entries:local,updatedAt:fb.firestore.FieldValue.serverTimestamp()})}
+         setCloudReady(true);setSyncLabel('Disimpan ke Firebase');
+       }catch(err){console.error(err);setCloudReady(true);setSyncLabel('Mod luar talian · data setempat');}
+     });
+     return ()=>unsubscribe();
+   }catch(err){console.error(err);setAuthReady(true);setAuthError('Tidak dapat memulakan Firebase.')}
+ },[]);
+ useEffect(()=>{
+   localStorage.setItem(KEY,JSON.stringify(entries));
+   if(!user||!cloudReady)return;
+   setSyncLabel('Menyimpan…');
+   const fb=(window as any).firebase;
+   const timer=window.setTimeout(async()=>{
+     try{
+       await fb.firestore().collection('users').doc(user.uid).collection('data').doc('calendar')
+         .set({entries,updatedAt:fb.firestore.FieldValue.serverTimestamp()});
+       setSyncLabel('Disimpan ke Firebase');
+     }catch(err){console.error(err);setSyncLabel('Gagal sync · data setempat disimpan');}
+   },650);
+   return ()=>window.clearTimeout(timer);
+ },[entries,user,cloudReady]);
+ async function submitAuth(e:React.FormEvent){
+   e.preventDefault();setAuthError('');
+   try{
+     const fb=(window as any).firebase;
+     if(authMode==='register') await fb.auth().createUserWithEmailAndPassword(authEmail.trim(),authPassword);
+     else await fb.auth().signInWithEmailAndPassword(authEmail.trim(),authPassword);
+   }catch(err:any){setAuthError(err?.message||'Log masuk tidak berjaya.')}
+ }
+ async function logout(){await (window as any).firebase.auth().signOut();setCloudReady(false)}
  const notify=(s:string)=>{setToast(s);setTimeout(()=>setToast(''),2200)};
  const sorted=useMemo(()=>[...entries].sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||'')||a.createdAt.localeCompare(b.createdAt)),[entries]);
  const filtered=sorted.filter(e=>(filter==='Semua'||e.category===filter)&&`${e.note} ${e.category} ${e.date}`.toLowerCase().includes(query.toLowerCase()));
@@ -21,12 +76,14 @@ function App(){
  const monthName=month.toLocaleDateString('ms-MY',{month:'long',year:'numeric'}),offset=(new Date(month.getFullYear(),month.getMonth(),1).getDay()+6)%7,days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate(),cells=[...Array(offset).fill(0),...Array.from({length:days},(_,i)=>i+1)];
  const nav=[['Dashboard',LayoutDashboard],['RPH Akademik',BookOpen],['RPH Kokurikulum',Users],['PBD Murid',ClipboardList],['Kalendar Praktikum',CalendarDays],['Refleksi Harian',NotebookPen],['Jurnal Mingguan',FileText],['Template & Dokumen',BookOpen],['Tetapan',Settings]] as const;
  const pick=(d:number)=>{setDate(`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`);document.getElementById('entry-form')?.scrollIntoView({behavior:'smooth'})};
- return <div className="shell"><aside className={`sidebar ${mobile?'open':''}`}><div className="brand"><div className="brandIcon">✦</div><div><b>RPH SMART</b><small>PRAKTIKUM PLANNER</small></div><button className="closeNav" onClick={()=>setMobile(false)}><X/></button></div><div className="profile"><div className="avatar">G</div><div><b>Ruang Kerja Guru</b><small>Praktikum • Sekolah Rendah</small></div></div><nav>{nav.map(([n,I])=><button key={n} className={page===n?'active':''} onClick={()=>{setMobile(false);if(n==='RPH Akademik')window.location.href='/local-modules.html#generator';else if(n==='PBD Murid')window.location.href='/local-modules.html#pbd';else if(n==='Template & Dokumen')window.location.href='/local-modules.html#templates';else if(n==='Refleksi Harian'||n==='Jurnal Mingguan')window.location.href='/local-modules.html#journal';else setPage(n)}}><I size={18}/><span>{n}</span></button>)}</nav><div className="sideFoot">RPH Smart V1.0 • Cloudflare Pages</div></aside>{mobile&&<div className="scrim" onClick={()=>setMobile(false)}/>}
- <main className="main"><header className="topbar"><button className="menuBtn" onClick={()=>setMobile(true)}><Menu/></button><div><small className="eyebrow">RUANG KERJA PRAKTIKUM</small><h1>{page}</h1></div><div className="topRight"><span className="saved">● Disimpan automatik</span><button className="outline" onClick={csv}><Download size={15}/> Eksport CSV</button></div></header>
+ if(!authReady) return <div className="auth-screen"><div className="auth-card"><div className="brandIcon">✦</div><h1>RPH SMART</h1><p>Menyambung ke akaun Firebase…</p></div></div>;
+ if(!user) return <div className="auth-screen"><form className="auth-card" onSubmit={submitAuth}><div className="brandIcon">✦</div><h1>RPH SMART</h1><p className="auth-sub">PRAKTIKUM PLANNER · SIMPANAN CLOUD</p><h2>{authMode==='login'?'Log masuk':'Daftar akaun guru'}</h2><label>E-mel<input type="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} required placeholder="nama@email.com"/></label><label>Kata laluan<input type="password" minLength={6} value={authPassword} onChange={e=>setAuthPassword(e.target.value)} required placeholder="Minimum 6 aksara"/></label>{authError&&<p className="auth-error">{authError}</p>}<button className="primary" type="submit">{authMode==='login'?'Log masuk':'Daftar akaun'}</button><button className="auth-switch" type="button" onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setAuthError('')}}>{authMode==='login'?'Belum ada akaun? Daftar di sini':'Sudah ada akaun? Log masuk'}</button><p className="auth-note">Data praktikum anda disimpan dalam Firebase dan boleh diakses selepas log masuk pada peranti lain.</p></form></div>;
+ return <div className="shell"><aside className={`sidebar ${mobile?'open':''}`}><div className="brand"><div className="brandIcon">✦</div><div><b>RPH SMART</b><small>PRAKTIKUM PLANNER</small></div><button className="closeNav" onClick={()=>setMobile(false)}><X/></button></div><div className="profile"><div className="avatar">G</div><div><b>Ruang Kerja Guru</b><small>Praktikum • Sekolah Rendah</small></div></div><nav>{nav.map(([n,I])=><button key={n} className={page===n?'active':''} onClick={()=>{setPage(n);setMobile(false)}}><I size={18}/><span>{n}</span></button>)}</nav><div className="sideFoot">RPH Smart V1.0 • Cloudflare Pages</div></aside>{mobile&&<div className="scrim" onClick={()=>setMobile(false)}/>}
+ <main className="main"><header className="topbar"><button className="menuBtn" onClick={()=>setMobile(true)}><Menu/></button><div><small className="eyebrow">RUANG KERJA PRAKTIKUM</small><h1>{page}</h1></div><div className="topRight"><span className="saved">● {syncLabel}</span><button className="outline" onClick={csv}><Download size={15}/> Eksport CSV</button><button className="outline" onClick={logout}>Log keluar</button></div></header>
  {page==='Kalendar Praktikum'?<><div className="intro"><div><h2>Rekod perjalanan praktikum anda.</h2><p>Pilih tarikh, kategori dan catatan. Rekod sentiasa disusun mengikut tarikh aktiviti — walaupun anda memasukkannya kemudian.</p></div><CalendarCheck size={34}/></div><div className="stats"><div className="stat"><span>Jumlah rekod</span><b>{entries.length}</b><small>Semua tarikh</small></div><div className="stat"><span>Rekod bulan dipaparkan</span><b>{sorted.filter(x=>x.date.startsWith(`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}`)).length}</b><small>{monthName}</small></div><div className="stat"><span>Kategori digunakan</span><b>{new Set(entries.map(x=>x.category)).size}</b><small>Jenis aktiviti</small></div></div>
  <div className="layout"><section className="leftCol"><div className="panel"><div className="panelHead"><div><h3>Kalendar aktiviti</h3><p>Klik tarikh untuk tambah rekod</p></div><div className="monthNav"><button onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft/></button><b>{monthName}</b><button onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight/></button></div></div><div className="calendarGrid">{['ISN','SEL','RAB','KHA','JUM','SAB','AHA'].map(x=><div className="weekday" key={x}>{x}</div>)}{cells.map((d,i)=>!d?<div key={'e'+i}/>:<button key={d} className={`day ${date===`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`?'chosen':''}`} onClick={()=>pick(d)}><span>{d}</span>{entries.some(x=>x.date===`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`)&&<i>•</i>}</button>)}</div><div className="legend">{cats.slice(0,5).map(c=><span key={c}><i className={colors[c]}/>{c}</span>)}</div></div>
  <div className="panel" id="entry-form"><div className="panelHead"><div><h3>{editing?'Edit rekod aktiviti':'Tambah rekod aktiviti'}</h3><p>Tarikh aktiviti: {new Date(date+'T00:00:00').toLocaleDateString('ms-MY',{day:'numeric',month:'long',year:'numeric'})}</p></div><span className="step">REKOD</span></div><form onSubmit={submit}><div className="formGrid"><label>Tarikh aktiviti<input type="date" value={date} onChange={e=>setDate(e.target.value)} required/></label><label>Kategori<select value={category} onChange={e=>setCategory(e.target.value as Category)}>{cats.map(c=><option key={c}>{c}</option>)}</select></label><label>Masa <small>(pilihan)</small><input type="time" value={time} onChange={e=>setTime(e.target.value)}/></label><label className="wide">Catatan aktiviti<textarea value={note} onChange={e=>setNote(e.target.value)} placeholder="Contoh: Sambutan Hari Raya, mengajar Bahasa Melayu Tahun 3, mesyuarat panitia..." rows={3} required/></label></div><div className="formActions"><button className="primary"><Plus size={16}/>{editing?'Simpan perubahan':'Simpan rekod'}</button>{editing&&<button type="button" className="outline" onClick={()=>{setEditing(null);setNote('');setTime('')}}>Batal edit</button>}</div></form></div></section>
- <section className="panel records"><div className="panelHead"><div><h3>Senarai rekod praktikum</h3><p>Disusun mengikut tarikh aktiviti, paling awal dahulu</p></div><span className="count">{filtered.length} rekod</span></div><div className="filters"><div className="search"><Search size={15}/><input placeholder="Cari catatan atau tarikh..." value={query} onChange={e=>setQuery(e.target.value)}/></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option>Semua</option>{cats.map(c=><option key={c}>{c}</option>)}</select></div>{!filtered.length?<div className="empty"><CalendarDays size={30}/><b>Belum ada rekod</b><span>Tambah aktiviti melalui borang.</span></div>:<div className="recordList">{filtered.map(x=><article className="record" key={x.id}><div className="dateBox"><b>{new Date(x.date+'T00:00:00').getDate()}</b><span>{new Date(x.date+'T00:00:00').toLocaleDateString('ms-MY',{month:'short'})}</span><small>{new Date(x.date+'T00:00:00').getFullYear()}</small></div><div className="recordBody"><span className={`category ${colors[x.category]}`}>{x.category}</span><p>{x.note}</p>{x.time&&<small>{x.time}</small>}</div><div className="recordActions"><button onClick={()=>edit(x)} title="Edit"><Pencil size={15}/></button><button onClick={()=>remove(x.id)} title="Padam"><Trash2 size={15}/></button></div></article>)}</div>}</section></div></>:<div className="placeholder panel"><h2>Modul {page}</h2><p>Modul ini akan dibangunkan dalam fasa seterusnya. Kalendar Praktikum V1 sudah boleh digunakan.</p><button className="outline" onClick={()=>setPage('Kalendar Praktikum')}>Kembali ke Kalendar Praktikum</button></div>}
- <footer>RPH Smart • Data kalendar disimpan dalam browser ini. Eksport CSV sebagai salinan backup.</footer></main>{toast&&<div className="toast">{toast}</div>}</div>
+ <section className="panel records"><div className="panelHead"><div><h3>Senarai rekod praktikum</h3><p>Disusun mengikut tarikh aktiviti, paling awal dahulu</p></div><span className="count">{filtered.length} rekod</span></div><div className="filters"><div className="search"><Search size={15}/><input placeholder="Cari catatan atau tarikh..." value={query} onChange={e=>setQuery(e.target.value)}/></div><select value={filter} onChange={e=>setFilter(e.target.value)}><option>Semua</option>{cats.map(c=><option key={c}>{c}</option>)}</select></div>{!filtered.length?<div className="empty"><CalendarDays size={30}/><b>Belum ada rekod</b><span>Tambah aktiviti melalui borang.</span></div>:<div className="recordList">{filtered.map(x=><article className="record" key={x.id}><div className="dateBox"><b>{new Date(x.date+'T00:00:00').getDate()}</b><span>{new Date(x.date+'T00:00:00').toLocaleDateString('ms-MY',{month:'short'})}</span><small>{new Date(x.date+'T00:00:00').getFullYear()}</small></div><div className="recordBody"><span className={`category ${colors[x.category]}`}>{x.category}</span><p>{x.note}</p>{x.time&&<small>{x.time}</small>}</div><div className="recordActions"><button onClick={()=>edit(x)} title="Edit"><Pencil size={15}/></button><button onClick={()=>remove(x.id)} title="Padam"><Trash2 size={15}/></button></div></article>)}</div>}</section></div></>:page==='Dashboard'?<div className="dashboardPage"><div className="intro"><div><h2>Selamat datang ke Ruang Kerja Guru.</h2><p>Urus perancangan pengajaran dan rekod praktikum anda dalam satu tempat.</p></div><LayoutDashboard size={34}/></div><div className="stats"><div className="stat"><span>Jumlah rekod kalendar</span><b>{entries.length}</b><small>Semua aktiviti praktikum</small></div><div className="stat"><span>Aktiviti bulan ini</span><b>{sorted.filter(x=>x.date.startsWith(`${new Date().getFullYear()}-${String(new Date().getMonth()+1).padStart(2,'0')}`)).length}</b><small>{new Date().toLocaleDateString('ms-MY',{month:'long',year:'numeric'})}</small></div><div className="stat"><span>Kategori digunakan</span><b>{new Set(entries.map(x=>x.category)).size}</b><small>Jenis aktiviti</small></div></div><div className="panel"><div className="panelHead"><div><h3>Akses pantas</h3><p>Pilih modul untuk mula bekerja</p></div></div><div className="quickGrid">{['RPH Akademik','RPH Kokurikulum','PBD Murid','Kalendar Praktikum','Refleksi Harian','Jurnal Mingguan','Template & Dokumen','Tetapan'].map(n=><button className="quickCard" key={n} onClick={()=>setPage(n)}><b>{n}</b><span>Buka modul <ExternalLink size={13}/></span></button>)}</div></div></div>:page==='Kalendar Praktikum'?null:<section className="moduleFrame"><iframe title={page} src={`/local-modules.html?embed=1#${page==='RPH Akademik'?'generator':page==='PBD Murid'?'pbd':page==='Template & Dokumen'?'templates':page==='Tetapan'?'settings':page==='Refleksi Harian'||page==='Jurnal Mingguan'?'journal':page==='RPH Kokurikulum'?'cocurricular':'saved'}`} /></section>}
+ <footer>RPH Smart • Data disimpan ke Firebase. Eksport CSV sebagai salinan tambahan.</footer></main>{toast&&<div className="toast">{toast}</div>}</div>
 }
 createRoot(document.getElementById('root')!).render(<App/>);

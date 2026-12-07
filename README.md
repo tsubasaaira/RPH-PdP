@@ -44,3 +44,35 @@ Kalendar utama Cloudflare kekal seperti asal: pilih tarikh → kategori → cata
 
 ## Build fix (Cloudflare Pages)
 The TypeScript build setup includes React type packages and a Pages Functions context declaration in `functions/global.d.ts`. This resolves the reported missing `PagesFunction`, React JSX, and CSS module type errors. Cloudflare Pages still builds the Vite app with `npm run build` and publishes `dist`.
+
+
+## Penyatuan navigasi dan layout
+- React/Cloudflare menjadi shell utama dengan satu sidebar dan satu header.
+- Modul RPH Generator, PBD, Template & Dokumen, RPH Tersimpan, Refleksi/Jurnal dan Tetapan dimuatkan di dalam iframe tanpa sidebar/header kedua.
+- Kalendar Praktikum kekal sebagai modul React asal.
+- Dashboard kini mempunyai ringkasan dan akses pantas.
+- Navigasi utama menggunakan React state; tiada lagi pertukaran ke halaman standalone `local-modules.html`.
+
+
+## RPH Kokurikulum khusus
+- Menu RPH Kokurikulum kini modul berasingan.
+- Modul ini hanya untuk bina, jana dengan Gemini, simpan, lihat dan cetak RPH aktiviti kokurikulum.
+- Pilihan jenis: Kelab dan Persatuan, Unit Beruniform, Sukan dan Permainan.
+- RPH Kokurikulum tidak lagi menjadi pilihan dalam Refleksi Harian/Jurnal Mingguan.
+
+## Firebase Cloud Save
+V2 menggunakan Firebase Authentication (email/password) dan Cloud Firestore untuk menyimpan:
+- `users/{uid}/data/calendar` — rekod Kalendar Praktikum.
+- `users/{uid}/data/modules` — RPH akademik, template, dokumen rujukan, PBD, jurnal dan RPH kokurikulum.
+
+### Setup wajib dalam Firebase Console
+1. Buka projek `rph-smart-praktikum`.
+2. Authentication > Sign-in method > aktifkan **Email/Password**.
+3. Firestore Database > Create database.
+4. Buka tab Rules dan salin kandungan fail `firestore.rules` dari repository ini, kemudian Publish.
+5. Pastikan domain Cloudflare Pages anda dibenarkan dalam Authentication > Settings > Authorized domains.
+6. Deploy semula Cloudflare Pages.
+
+Firebase API configuration dalam frontend ialah konfigurasi web Firebase (bukan Gemini secret). Kekalkan `GEMINI_API_KEY` sebagai Cloudflare Pages Secret untuk panggilan AI. Jangan masukkan Gemini API key ke dalam source code.
+
+Data disimpan ke Firestore selepas pengguna log masuk. localStorage kekal sebagai cache setempat dan fallback sementara jika sambungan terputus. Data yang disimpan pada akaun Firebase boleh diakses semula pada peranti lain dengan log masuk menggunakan e-mel dan kata laluan yang sama.

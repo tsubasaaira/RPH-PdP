@@ -1,8 +1,17 @@
 const DBKEY="rphsmart_laptop_v1";
-const state=loadState();
+let state=loadState();
+let cloudUser=null, cloudReady=false;
 let currentPage="dashboard", generated=null, selectedTemplateId="";
 const $=s=>document.querySelector(s);
-function blank(){return {templates:[],docs:[],rph:[],pbd:{classes:[]},events:[],journals:[],settings:{apiKey:"",model:"gemini-2.0-flash"}}}
+const firebaseConfig = {
+  apiKey: "AIzaSyA7PS-Z4YP8TLqBOsgVGdaqtrSb-XzGKb4",
+  authDomain: "rph-smart-praktikum.firebaseapp.com",
+  projectId: "rph-smart-praktikum",
+  storageBucket: "rph-smart-praktikum.firebasestorage.app",
+  messagingSenderId: "687990825799",
+  appId: "1:687990825799:web:56b2247fb00276f988a262"
+};
+function blank(){return {templates:[],docs:[],rph:[],cocoRph:[],pbd:{classes:[]},events:[],journals:[],settings:{apiKey:"",model:"gemini-2.0-flash"}}}
 function loadState(){try{return {...blank(),...JSON.parse(localStorage.getItem(DBKEY)||"{}")}}catch{return blank()}}
 function save(){localStorage.setItem(DBKEY,JSON.stringify(state));toast("Disimpan dalam laptop.");}
 function toast(t){let x=$("#toast");x.textContent=t;x.classList.add("show");setTimeout(()=>x.classList.remove("show"),2500)}
@@ -13,26 +22,11 @@ function page(p){currentPage=p;document.querySelectorAll(".nav").forEach(b=>b.cl
 $("#nav").addEventListener("click", e => {
   const b = e.target.closest("[data-page]");
   if (!b) return;
-
-  const target = b.dataset.page;
-
-  // Kembali ke Kalendar Praktikum Cloudflare
-  if (target === "calendar") {
-    window.location.href = "/";
-    return;
-  }
-
-  // Dashboard utama Cloudflare
-  if (target === "dashboard") {
-    window.location.href = "/";
-    return;
-  }
-
-  page(target);
+  page(b.dataset.page);
 });
 
 $("#backupQuick").onclick=backup;
-function render(){let titles={dashboard:"Dashboard",generator:"RPH Generator",templates:"Template & Dokumen",saved:"RPH Tersimpan",pbd:"PBD Rekod Perkembangan Murid",calendar:"Kalendar Praktikum",journal:"Refleksi & Jurnal",settings:"Tetapan & Backup"};$("#pageTitle").textContent=titles[currentPage];({dashboard:dashboard,generator:generator,templates:templates,saved:saved,pbd:pbd,calendar:calendar,journal:journal,settings:settings}[currentPage])()}
+function render(){let titles={dashboard:"Dashboard",generator:"RPH Generator",templates:"Template & Dokumen",saved:"RPH Tersimpan",pbd:"PBD Rekod Perkembangan Murid",calendar:"Kalendar Praktikum",journal:"Refleksi & Jurnal",settings:"Tetapan & Backup",cocurricular:"RPH Kokurikulum"};$("#pageTitle").textContent=titles[currentPage];({dashboard:dashboard,generator:generator,templates:templates,saved:saved,pbd:pbd,calendar:calendar,journal:journal,settings:settings,cocurricular:cocurricular}[currentPage])()}
 function dashboard(){let c=state.pbd.classes.length;$("#content").innerHTML=`<div class="grid stats"><div class="card stat"><small>RPH tersimpan</small><strong>${state.rph.length}</strong></div><div class="card stat"><small>Template sendiri</small><strong>${state.templates.length}</strong></div><div class="card stat"><small>Dokumen rujukan</small><strong>${state.docs.length}</strong></div><div class="card stat"><small>Kelas PBD</small><strong>${c}</strong></div></div><div class="two"><div class="card"><h2>Mulakan RPH baharu</h2><p class="muted">Pilih template sendiri, masukkan maklumat PdP dan jana kandungan dengan Gemini AI.</p><button class="btn" onclick="page('generator')">Bina RPH sekarang</button></div><div class="card"><h2>Aliran kerja</h2><p>① Upload template → ② AI analisis format → ③ Masukkan maklumat PdP → ④ AI jana → ⑤ Edit dan eksport.</p><span class="tag">Data setempat</span><span class="tag">Template dinamik</span><span class="tag">Gemini AI</span></div></div><div class="card"><h2>RPH terkini</h2>${state.rph.slice(-5).reverse().map(r=>`<div class="list-item"><div><b>${esc(r.title)}</b><small>${esc(r.subject)} • ${esc(r.year)} • ${esc(r.date)}</small></div><button class="btn secondary" onclick="openRph('${r.id}')">Buka</button></div>`).join("")||'<div class="empty">Belum ada RPH disimpan.</div>'}</div>`}
 function templates(){ $("#content").innerHTML=`<div class="two"><div class="card"><h2>Upload template RPH sendiri</h2><p class="muted">Setiap pengguna boleh menggunakan format berbeza. Upload DOCX atau PDF. AI akan menganalisis susunan, tajuk, jadual dan ruangan.</p><div class="upload"><p>📄 Pilih template (.docx / .pdf / .txt)</p><input id="templateFile" type="file" accept=".docx,.pdf,.txt"></div><div class="field" style="margin-top:12px"><label>Nama template</label><input id="templateName" placeholder="Contoh: Template RPH Praktikum Saya"></div><div class="actions"><button class="btn" onclick="analyseTemplate()">Analisis template dengan AI</button></div><p class="hint">DOCX: teks diekstrak untuk analisis. PDF: teks PDF diekstrak jika PDF mempunyai teks terpilih; PDF imbasan mungkin memerlukan OCR luar. Fail asal disimpan setempat.</p></div><div class="card"><h2>Upload bahan rujukan</h2><p class="muted">DSKP, RPT, modul pedagogi, BBM, PAK21 dan dokumen lain.</p><div class="upload"><input id="docFile" type="file" accept=".docx,.pdf,.txt"></div><div class="form-grid" style="margin-top:12px"><div class="field"><label>Kategori</label><select id="docCategory"><option>DSKP</option><option>RPT</option><option>Bahan pedagogi</option><option>BBM</option><option>Lain-lain</option></select></div><div class="field"><label>Subjek</label><select id="docSubject"><option>Bahasa Melayu</option><option>Pendidikan Seni Visual</option><option>Umum</option></select></div></div><button class="btn secondary" style="margin-top:12px" onclick="addDoc()">Simpan dokumen rujukan</button></div></div><div class="card"><h2>Template saya</h2>${state.templates.map(t=>`<div class="list-item"><div><b>${esc(t.name)}</b><small>${esc(t.fileName)} • ${esc(t.analysis?.summary||"Belum dianalisis")}</small><span class="tag">${esc(t.analysis?.columns||"Struktur belum dikenal pasti")}</span></div><div class="row"><button class="btn secondary" onclick="selectTemplate('${t.id}')">Pilih</button><button class="btn danger" onclick="deleteTemplate('${t.id}')">Padam</button></div></div>`).join("")||'<div class="empty">Belum ada template. Upload template pertama awak di atas.</div>'}</div><div class="card"><h2>Dokumen rujukan</h2>${state.docs.map(d=>`<div class="list-item"><div><b>${esc(d.name)}</b><small>${esc(d.category)} • ${esc(d.subject)}</small></div><button class="btn danger" onclick="deleteDoc('${d.id}')">Padam</button></div>`).join("")||'<div class="empty">Belum ada dokumen rujukan.</div>'}</div>`}
 async function readFile(file){let ext=file.name.split(".").pop().toLowerCase();if(ext==="txt")return await file.text();if(ext==="docx"){if(!window.mammoth)throw Error("Pustaka DOCX belum dimuat turun. Pastikan internet aktif.");let a=await file.arrayBuffer();let x=await mammoth.extractRawText({arrayBuffer:a});return x.value}if(ext==="pdf"){let lib=await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");lib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";let pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;let out=[];for(let i=1;i<=pdf.numPages;i++){let pg=await pdf.getPage(i);let tx=await pg.getTextContent();out.push(tx.items.map(x=>x.str).join(" "))}return out.join("\n")}throw Error("Format belum disokong. Gunakan DOCX, PDF atau TXT.")}
@@ -106,10 +100,58 @@ function saveSP(cid){let c=state.pbd.classes.find(x=>x.id===cid);c.sps=$("#spCod
 function setTP(cid,sid,sp,v){let c=state.pbd.classes.find(x=>x.id===cid),s=c.students.find(x=>x.id===sid);s.tp[sp]=v;save()}
 function removeClass(cid){if(confirm("Padam kelas?")){state.pbd.classes=state.pbd.classes.filter(x=>x.id!==cid);save();pbd()}}
 function exportPBD(cid){let c=state.pbd.classes.find(x=>x.id===cid);let rows=[["Bil","Nama",...c.sps],...c.students.map((s,i)=>[i+1,s.name,...c.sps.map(sp=>s.tp[sp]?"TP"+s.tp[sp]:"")])];let csv=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(",")).join("\r\n");downloadBlob(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}),safe(c.name)+"-PBD.csv")}
+
+function cocurricular(){
+  const records=state.cocoRph||[];
+  $("#content").innerHTML=`<div class="card">
+    <div class="section-head"><div><h2>Bina RPH Kokurikulum</h2><p class="muted">Modul khusus untuk menyediakan rancangan aktiviti kokurikulum sahaja.</p></div><span class="tag">KOKURIKULUM</span></div>
+    <div class="form-grid">
+      <div class="field"><label>Tarikh</label><input type="date" id="coDate" value="${new Date().toISOString().slice(0,10)}"></div>
+      <div class="field"><label>Jenis aktiviti</label><select id="coType"><option>Kelab dan Persatuan</option><option>Unit Beruniform</option><option>Sukan dan Permainan</option></select></div>
+      <div class="field"><label>Nama kelab / unit</label><input id="coUnit" placeholder="Contoh: Kelab Bahasa Melayu"></div>
+      <div class="field"><label>Tahun / kumpulan</label><input id="coGroup" placeholder="Contoh: Tahun 4–6"></div>
+      <div class="field"><label>Masa / tempoh</label><input id="coDuration" placeholder="Contoh: 2.00–3.00 petang (60 minit)"></div>
+      <div class="field"><label>Bilangan peserta</label><input id="coCount" placeholder="Contoh: 25 orang"></div>
+      <div class="field full"><label>Tajuk / aktiviti utama</label><input id="coTitle" placeholder="Contoh: Asas ikatan dan simpulan"></div>
+      <div class="field"><label>Objektif aktiviti</label><textarea id="coObjectives" placeholder="Apa yang peserta boleh lakukan selepas aktiviti?"></textarea></div>
+      <div class="field"><label>Pengetahuan / kemahiran sedia ada</label><textarea id="coPrior" placeholder="Nyatakan pengalaman atau kemahiran peserta."></textarea></div>
+      <div class="field full"><label>Idea aktiviti / arahan khas guru (pilihan)</label><textarea id="coIdeas" placeholder="Masukkan idea sendiri atau biarkan AI cadangkan keseluruhan aktiviti."></textarea></div>
+      <div class="field"><label>BBM / peralatan</label><textarea id="coMaterials" placeholder="Alatan dan bahan yang tersedia."></textarea></div>
+      <div class="field"><label>Nilai / aspek keselamatan</label><textarea id="coSafety" placeholder="Contoh: kerjasama, disiplin, keselamatan alatan."></textarea></div>
+    </div>
+    <div class="actions"><button class="btn" id="coGenerate" onclick="generateCocoRph()">✨ Jana RPH Kokurikulum dengan Gemini AI</button></div>
+    <p class="hint">AI akan mencadangkan set induksi, langkah aktiviti, pengukuhan dan penutup berdasarkan jenis unit, tajuk, objektif, tempoh serta idea guru.</p>
+    <div id="coPreview"></div>
+  </div>
+  <div class="card"><h2>RPH Kokurikulum tersimpan</h2>${records.slice().sort((a,b)=>(b.date||"").localeCompare(a.date||"")).map(r=>`<div class="list-item"><div><b>${esc(r.title)}</b><small>${esc(r.unit)} • ${esc(r.type)} • ${esc(r.date)}</small></div><div class="row"><button class="btn secondary" onclick="viewCocoRph('${r.id}')">Lihat</button><button class="btn danger" onclick="deleteCocoRph('${r.id}')">Padam</button></div></div>`).join("")||'<div class="empty">Belum ada RPH kokurikulum disimpan.</div>'}</div>`;
+}
+async function generateCocoRph(){
+  const btn=$("#coGenerate"), host=$("#coPreview");
+  const d={date:$("#coDate").value,type:$("#coType").value,unit:$("#coUnit").value,group:$("#coGroup").value,duration:$("#coDuration").value,count:$("#coCount").value,title:$("#coTitle").value,objectives:$("#coObjectives").value,prior:$("#coPrior").value,ideas:$("#coIdeas").value,materials:$("#coMaterials").value,safety:$("#coSafety").value};
+  if(!d.unit.trim()||!d.title.trim()||!d.duration.trim()){toast("Isi nama unit, tajuk aktiviti dan tempoh.");return}
+  btn.disabled=true;btn.textContent="Gemini sedang merancang aktiviti…";host.innerHTML='<p class="hint">Sedang menjana rancangan aktiviti kokurikulum…</p>';
+  try{
+    const prompt=`Anda ialah guru penasihat kokurikulum sekolah rendah di Malaysia. Bina satu Rancangan Pengajaran Aktiviti Kokurikulum yang praktikal, menarik, selamat dan sesuai dengan umur peserta. Gunakan maklumat yang diberi. Jika idea guru kosong, cadangkan keseluruhan aktiviti berdasarkan objektif. Jangan reka maklumat yang tiada. Hasilkan JSON sahaja dengan struktur {"title":"...","objectives":["..."],"materials":["..."],"steps":[{"phase":"Set induksi","duration":"...","teacher":"...","participants":"...","notes":"..."},{"phase":"Langkah 1","duration":"...","teacher":"...","participants":"...","notes":"..."},{"phase":"Langkah 2","duration":"...","teacher":"...","participants":"...","notes":"..."},{"phase":"Pengukuhan","duration":"...","teacher":"...","participants":"...","notes":"..."},{"phase":"Penutup","duration":"...","teacher":"...","participants":"...","notes":"..."}],"values":["..."],"safety":["..."],"assessment":"...","reflection":"..."}.\nPastikan jumlah tempoh langkah munasabah dengan tempoh keseluruhan. Data: ${JSON.stringify(d)}`;
+    const raw=await gemini(prompt);const result=JSON.parse(stripJson(raw));
+    generatedCoco={id:id(),...d,result,created:new Date().toISOString()};
+    renderCocoPreview(generatedCoco);
+  }catch(e){host.innerHTML=`<p class="auth-error">${esc(e.message||"Gagal menjana RPH.")}</p>`;toast("AI tidak berjaya menjana RPH.")}
+  finally{btn.disabled=false;btn.textContent="✨ Jana semula RPH Kokurikulum"}
+}
+let generatedCoco=null;
+function renderCocoPreview(r){
+  const x=r.result||{};
+  $("#coPreview").innerHTML=`<div class="preview" style="margin-top:16px"><h2>RANCANGAN AKTIVITI KOKURIKULUM</h2><p><b>Tarikh:</b> ${esc(r.date)} &nbsp; <b>Jenis:</b> ${esc(r.type)}</p><p><b>Unit:</b> ${esc(r.unit)} &nbsp; <b>Kumpulan:</b> ${esc(r.group)}</p><p><b>Tajuk:</b> ${esc(r.title)} &nbsp; <b>Tempoh:</b> ${esc(r.duration)}</p><h3>Objektif</h3><ul>${(x.objectives||[]).map(v=>`<li>${esc(v)}</li>`).join("")}</ul><h3>BBM / Peralatan</h3><p>${(x.materials||[]).map(esc).join(", ")}</p><h3>Langkah aktiviti</h3><table><thead><tr><th>Fasa</th><th>Masa</th><th>Aktiviti guru</th><th>Aktiviti peserta</th><th>Catatan</th></tr></thead><tbody>${(x.steps||[]).map(s=>`<tr><td>${esc(s.phase)}</td><td>${esc(s.duration)}</td><td>${esc(s.teacher)}</td><td>${esc(s.participants)}</td><td>${esc(s.notes)}</td></tr>`).join("")}</tbody></table><h3>Nilai</h3><p>${(x.values||[]).map(esc).join(", ")}</p><h3>Keselamatan</h3><ul>${(x.safety||[]).map(v=>`<li>${esc(v)}</li>`).join("")}</ul><h3>Pentaksiran</h3><p>${esc(x.assessment||"")}</p><h3>Refleksi</h3><p>${esc(x.reflection||"")}</p></div><div class="actions" style="margin-top:12px"><button class="btn" onclick="saveCocoRph()">Simpan RPH Kokurikulum</button><button class="btn secondary" onclick="printCocoRph()">Cetak / Simpan PDF</button></div>`;
+}
+function saveCocoRph(){if(!generatedCoco)return;state.cocoRph=state.cocoRph||[];state.cocoRph.push(generatedCoco);save();toast("RPH Kokurikulum disimpan.");cocurricular()}
+function viewCocoRph(rid){const r=(state.cocoRph||[]).find(x=>x.id===rid);if(r){generatedCoco=r;renderCocoPreview(r);}}
+function deleteCocoRph(rid){if(confirm("Padam RPH kokurikulum ini?")){state.cocoRph=(state.cocoRph||[]).filter(x=>x.id!==rid);save();cocurricular()}}
+function printCocoRph(){const w=window.open("","_blank");if(!w)return;w.document.write(`<html><head><title>RPH Kokurikulum</title><style>body{font:12px Arial;padding:25px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #aaa;padding:7px;vertical-align:top}</style></head><body>${$("#coPreview .preview").innerHTML}</body></html>`);w.document.close();w.print()}
+
 function calendar(){let ev=state.events;$("#content").innerHTML=`<div class="card"><h2>Tambah aktiviti praktikum</h2><div class="form-grid"><div class="field"><label>Tarikh</label><input type="date" id="evDate"></div><div class="field"><label>Aktiviti</label><input id="evTitle" placeholder="Contoh: Pencerapan pensyarah"></div><div class="field full"><label>Catatan</label><textarea id="evNote"></textarea></div></div><button class="btn" onclick="addEvent()">Simpan aktiviti</button></div><div class="card"><h2>Senarai kalendar</h2>${ev.sort((a,b)=>a.date.localeCompare(b.date)).map(e=>`<div class="list-item"><div><b>${esc(e.title)}</b><small>${esc(e.date)} • ${esc(e.note)}</small></div><button class="btn danger" onclick="delEvent('${e.id}')">Padam</button></div>`).join("")||'<div class="empty">Belum ada aktiviti.</div>'}</div>`}
 function addEvent(){if(!$("#evDate").value||!$("#evTitle").value.trim())return toast("Isi tarikh dan aktiviti.");state.events.push({id:id(),date:$("#evDate").value,title:$("#evTitle").value,note:$("#evNote").value});save();calendar()}
 function delEvent(eid){state.events=state.events.filter(e=>e.id!==eid);save();calendar()}
-function journal(){ $("#content").innerHTML=`<div class="card"><h2>Refleksi harian / Jurnal mingguan</h2><div class="form-grid"><div class="field"><label>Jenis catatan</label><select id="jType"><option>Refleksi harian</option><option>Jurnal mingguan</option><option>Tindakan susulan</option><option>RPH Kokurikulum</option></select></div><div class="field"><label>Tarikh</label><input id="jDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field full"><label>Tajuk</label><input id="jTitle"></div><div class="field full"><label>Catatan</label><textarea id="jText"></textarea></div></div><button class="btn" onclick="addJournal()">Simpan catatan</button></div><div class="card"><h2>Catatan tersimpan</h2>${state.journals.map(j=>`<div class="list-item"><div><b>${esc(j.title||j.type)}</b><small>${esc(j.type)} • ${esc(j.date)}</small><p>${esc(j.text)}</p></div><button class="btn danger" onclick="delJournal('${j.id}')">Padam</button></div>`).join("")||'<div class="empty">Belum ada catatan.</div>'}</div>`}
+function journal(){ $("#content").innerHTML=`<div class="card"><h2>Refleksi harian / Jurnal mingguan</h2><div class="form-grid"><div class="field"><label>Jenis catatan</label><select id="jType"><option>Refleksi harian</option><option>Jurnal mingguan</option><option>Tindakan susulan</option></select></div><div class="field"><label>Tarikh</label><input id="jDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field full"><label>Tajuk</label><input id="jTitle"></div><div class="field full"><label>Catatan</label><textarea id="jText"></textarea></div></div><button class="btn" onclick="addJournal()">Simpan catatan</button></div><div class="card"><h2>Catatan tersimpan</h2>${state.journals.map(j=>`<div class="list-item"><div><b>${esc(j.title||j.type)}</b><small>${esc(j.type)} • ${esc(j.date)}</small><p>${esc(j.text)}</p></div><button class="btn danger" onclick="delJournal('${j.id}')">Padam</button></div>`).join("")||'<div class="empty">Belum ada catatan.</div>'}</div>`}
 function addJournal(){state.journals.push({id:id(),type:$("#jType").value,date:$("#jDate").value,title:$("#jTitle").value,text:$("#jText").value});save();journal()}
 function delJournal(jid){state.journals=state.journals.filter(j=>j.id!==jid);save();journal()}
 function settings(){ $("#content").innerHTML=`<div class="two"><div class="card"><h2>Tetapan Gemini AI</h2><p class="muted">Masukkan API key untuk menggunakan fungsi AI. Key ini disimpan dalam browser setempat.</p><div class="field"><label>Gemini API Key</label><input id="apiKey" type="password" value="${esc(state.settings.apiKey)}" placeholder="Masukkan API key"></div><div class="field" style="margin-top:12px"><label>Model Gemini</label><input id="model" value="${esc(state.settings.model)}" placeholder="Contoh: gemini-2.0-flash"></div><div class="actions"><button class="btn" onclick="saveSettings()">Simpan tetapan</button><button class="btn secondary" onclick="testAI()">Uji sambungan</button></div><p class="hint">Penting: API key dalam browser boleh dilihat oleh sesiapa yang mempunyai akses kepada laptop/browser ini. Gunakan hanya pada laptop peribadi. AI memerlukan internet dan kuota API.</p></div><div class="card"><h2>Backup & pemulihan</h2><p class="muted">Eksport semua data untuk simpanan luar. Import semula jika berpindah browser atau laptop.</p><div class="actions"><button class="btn" onclick="backup()">Download backup JSON</button><label class="btn secondary">Import backup<input type="file" accept=".json" hidden onchange="restoreBackup(this.files[0])"></label></div><p class="hint">Fail asal template/dokumen yang dimuat naik pada versi ini disimpan sebagai teks ekstrak untuk analisis. Backup JSON menyimpan teks, bukan fail binari asal.</p></div></div>`}
@@ -117,6 +159,24 @@ function saveSettings(){state.settings.model=$("#model").value.trim()||"gemini-2
 async function testAI(){saveSettings();try{let x=await gemini('Balas JSON sahaja: {"status":"ok","message":"Sambungan berjaya"}');toast("Gemini berjaya disambungkan.")}catch(e){toast(e.message)}}
 function backup(){downloadBlob(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}),"rph-smart-backup.json")}
 async function restoreBackup(file){if(!file)return;try{let obj=JSON.parse(await file.text());Object.assign(state,blank(),obj);save();render();toast("Backup dipulihkan.")}catch(e){toast("Fail backup tidak sah.")}}
-function exportPDF(){window.print()}
-function init(){const requested=location.hash.replace("#","");if(["generator","templates","saved","pbd","calendar","journal","settings","dashboard"].includes(requested))currentPage=requested;render()}
+async function init(){
+  const requested=location.hash.replace("#","");
+  if(["generator","templates","saved","pbd","calendar","journal","settings","dashboard","cocurricular"].includes(requested))currentPage=requested;
+  const fb=window.firebase;
+  try{
+    if(!fb.apps.length)fb.initializeApp(firebaseConfig);
+    fb.auth().onAuthStateChanged(async user=>{
+      if(!user){$("#content").innerHTML='<div class="card"><h2>Sesi belum log masuk</h2><p>Sila log masuk melalui halaman utama RPH Smart dahulu.</p></div>';return}
+      cloudUser=user;
+      try{
+        const ref=fb.firestore().collection("users").doc(user.uid).collection("data").doc("modules");
+        const snap=await ref.get();
+        if(snap.exists&&snap.data()?.workspace){state={...blank(),...snap.data().workspace,pbd:{...blank().pbd,...(snap.data().workspace.pbd||{})},settings:{...blank().settings,...(snap.data().workspace.settings||{})}};}
+        else {await ref.set({workspace:state,updatedAt:fb.firestore.FieldValue.serverTimestamp()});}
+        localStorage.setItem(DBKEY,JSON.stringify(state));
+      }catch(err){console.error(err);toast("Firebase tidak dapat sync. Menggunakan data setempat.");}
+      cloudReady=true;render();
+    });
+  }catch(err){console.error(err);$("#content").innerHTML='<div class="card"><h2>Firebase belum tersedia</h2><p>Semak tetapan Firebase dan sambungan internet.</p></div>';}
+}
 init();
